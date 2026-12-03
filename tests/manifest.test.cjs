@@ -27,6 +27,9 @@ test("timer stays below the record button and in-tab controls can pause or resum
   assert.match(recorder, /crypto\.randomUUID\(\)/);
   assert.match(recorder, /videoBitsPerSecond/);
   assert.match(recorder, /recorder\.start\(\);/);
+  assert.match(recorder, /current\.recorderError = event\.error/);
+  assert.match(recorder, /current\.unexpectedStop = !current\.finalizing/);
+  assert.match(recorder, /Đã lưu phần video ghi được/);
   assert.match(recorder, /window\.addEventListener\("resize", keepVisible\)/);
   assert.match(recorder, /avc3\.640034/);
   assert.match(recorder, /selectedMimeType = mimeType/);
