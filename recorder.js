@@ -266,7 +266,7 @@
       }, { once: true });
 
       recording = current;
-      recorder.start();
+      recorder.start(5_000);
       lastStatus = "Đang ghi video.";
       updateIndicator("recording", current);
       current.indicatorTimer = setInterval(() => updateIndicator("recording", current), 1000);
@@ -310,3 +310,4 @@
     }
   });
 })();
+
