@@ -50,6 +50,14 @@
       toggle: root.querySelector(".toggle"),
       stop: root.querySelector(".stop")
     };
+    const keepVisible = () => {
+      if (!host.style.left) return;
+      const rect = host.getBoundingClientRect();
+      host.style.left = `${Math.max(0, Math.min(window.innerWidth - host.offsetWidth, rect.left))}px`;
+      host.style.top = `${Math.max(0, Math.min(window.innerHeight - host.offsetHeight, rect.top))}px`;
+    };
+    current.controls.resizeHandler = keepVisible;
+    window.addEventListener("resize", keepVisible);
     const bar = root.querySelector(".bar");
     let drag;
     bar.addEventListener("pointerdown", event => {
@@ -170,6 +178,7 @@
       await chrome.runtime.sendMessage({ type: "recording:cancel", sessionId: current.sessionId }).catch(() => {});
       lastStatus = `Lưu thất bại: ${error.message}`;
     } finally {
+      window.removeEventListener("resize", current.controls?.resizeHandler);
       current.controls?.host.remove();
       if (recording === current) recording = undefined;
       updateIndicator("idle", current);
@@ -278,6 +287,7 @@
       if (current) {
         clearInterval(current.indicatorTimer);
         clearInterval(current.controlsTimer);
+        window.removeEventListener("resize", current.controls?.resizeHandler);
         current.controls?.host.remove();
         if (recording === current) recording = undefined;
         await chrome.runtime.sendMessage({ type: "recording:cancel", sessionId: current.sessionId }).catch(() => {});
