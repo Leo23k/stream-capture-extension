@@ -18,4 +18,3 @@ Bật hoặc tắt hẹn giờ ngay dưới nút ghi; khi bật, chọn thời l
 ## Giới hạn
 
 Trang cần phát video qua phần tử HTML video chuẩn và trình duyệt phải cho phép thu luồng đó. Nếu trang hoặc trình duyệt tự tạm dừng phát khi tab bị ẩn, extension không thể ép nguồn phát tiếp mà vẫn giữ cách thu video sạch. Player trong iframe khác miền có thể không truy cập được. Extension không xử lý nội dung được bảo vệ bằng DRM, player không chuẩn hoặc video vẽ lên canvas. MP4/WebM được mã hóa lại nên chất lượng và bitrate có thể khác tệp nguồn; bản ghi dài dùng nhiều bộ nhớ cho đến khi tải xong.
-

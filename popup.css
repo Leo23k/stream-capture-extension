@@ -1,0 +1,139 @@
+body {
+  width: 280px;
+  margin: 0;
+  color: #18212b;
+  background: #fff;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+main {
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.gear {
+  width: 32px;
+  min-height: 32px;
+  margin: -6px -6px 0 0;
+  padding: 0;
+  color: #435164;
+  background: transparent;
+  font-size: 19px;
+}
+
+.gear:hover:not(:disabled) {
+  color: #18212b;
+  background: #eef2f6;
+}
+
+#status {
+  min-height: 40px;
+  margin: 0 0 12px;
+  color: #435164;
+}
+
+.timer-setting {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.timer-setting label {
+  color: #435164;
+  font-size: 12px;
+}
+
+.timer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#timer-enabled {
+  margin: 0;
+}
+
+#timer-options {
+  display: grid;
+  gap: 5px;
+  margin: 4px 0 8px 23px;
+}
+
+#timer-options[hidden] {
+  display: none;
+}
+
+#timer-options input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #c9d1dc;
+  border-radius: 5px;
+  font: inherit;
+}
+
+button {
+  width: 100%;
+  min-height: 38px;
+  border: 0;
+  border-radius: 6px;
+  color: white;
+  background: #1769d2;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #105bbd;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.hint {
+  margin: 12px 0 0;
+  color: #687586;
+  font-size: 12px;
+}
+
+#settings {
+  display: grid;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e3e8ee;
+}
+
+#settings[hidden] {
+  display: none;
+}
+
+#settings label {
+  margin-top: 4px;
+  color: #435164;
+  font-size: 12px;
+}
+
+#settings input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #c9d1dc;
+  border-radius: 5px;
+  font: inherit;
+}
