@@ -173,7 +173,8 @@
         sessionId: current.sessionId
       });
       if (!result?.ok) throw new Error(result?.error || "Không thể hoàn tất tệp video.");
-      lastStatus = `Đã lưu ${current.filename}`;
+      const reason = current.recorderError?.message || (current.unexpectedStop ? "Trình ghi tự kết thúc." : "");
+      lastStatus = reason ? `${reason} Đã lưu phần video ghi được: ${current.filename}` : `Đã lưu ${current.filename}`;
     } catch (error) {
       await chrome.runtime.sendMessage({ type: "recording:cancel", sessionId: current.sessionId }).catch(() => {});
       lastStatus = `Lưu thất bại: ${error.message}`;
@@ -268,9 +269,19 @@
           current.transferError = error;
         });
       });
-      recorder.addEventListener("stop", () => finish(current), { once: true });
+      recorder.addEventListener("stop", () => {
+        current.unexpectedStop = !current.finalizing;
+        finish(current);
+      }, { once: true });
       recorder.addEventListener("error", event => {
-        current.transferError = event.error || new Error("Video capture stopped unexpectedly.");
+        current.recorderError = event.error || new Error("Trình ghi video gặp lỗi.");
+        current.finalizing = true;
+        clearInterval(current.indicatorTimer);
+        clearInterval(current.controlsTimer);
+        clearTimeout(current.autoStopTimer);
+        lastStatus = `${current.recorderError.message} Đang lưu phần đã quay.`;
+        updateIndicator("saving", current);
+        renderControls(current);
         if (recorder.state === "recording") recorder.stop();
       }, { once: true });
 
