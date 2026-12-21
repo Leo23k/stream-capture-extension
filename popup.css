@@ -99,6 +99,16 @@ button:hover:not(:disabled) {
   background: #105bbd;
 }
 
+button.secondary {
+  margin-top: 8px;
+  color: #184b82;
+  background: #eaf2fb;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #dceafa;
+}
+
 button:disabled {
   cursor: default;
   opacity: 0.55;

@@ -99,6 +99,38 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     );
     return true;
   }
+
+  if (message?.type === "download:source") {
+    if (!sender.url?.startsWith(chrome.runtime.getURL(""))) {
+      sendResponse({ ok: false, error: "Yêu cầu tải không hợp lệ." });
+      return;
+    }
+
+    let source;
+    let folder;
+    try {
+      source = new URL(message.url);
+      if (!["http:", "https:"].includes(source.protocol) || !/\.(mp4|m4v|mov|webm)$/i.test(source.pathname)) {
+        throw new Error("Chỉ tải tệp video MP4, M4V, MOV hoặc WebM trực tiếp.");
+      }
+      folder = normalizeFolder(message.folder);
+    } catch (error) {
+      sendResponse({ ok: false, error: error.message || "Địa chỉ video không hợp lệ." });
+      return;
+    }
+
+    const filename = String(message.filename || "video.mp4").replace(/[\\/:*?"<>|]/g, "_");
+    chrome.downloads.download({
+      url: source.href,
+      filename: folder ? `${folder}/${filename}` : filename,
+      conflictAction: "uniquify",
+      saveAs: false
+    }).then(
+      downloadId => sendResponse({ ok: true, downloadId }),
+      error => sendResponse({ ok: false, error: error.message })
+    );
+    return true;
+  }
 });
 
 chrome.downloads.onChanged.addListener(delta => {

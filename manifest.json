@@ -5,6 +5,7 @@
   "description": "Record the video playing in the active tab.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "downloads", "offscreen", "storage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "background.js"
   },

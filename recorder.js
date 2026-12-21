@@ -95,28 +95,58 @@
     }
   }
 
+  function pauseRecording(current) {
+    if (current.recorder.state !== "recording" || current.finalizing) return false;
+    current.recorder.pause();
+    current.pausedAt = Date.now();
+    clearInterval(current.indicatorTimer);
+    clearInterval(current.controlsTimer);
+    clearTimeout(current.autoStopTimer);
+    updateIndicator("paused", current);
+    renderControls(current);
+    return true;
+  }
+
+  function resumeRecording(current) {
+    if (current.recorder.state !== "paused" || current.finalizing) return false;
+    const pausedFor = Date.now() - current.pausedAt;
+    current.totalPausedMs += pausedFor;
+    if (current.stopAt) current.stopAt += pausedFor;
+    current.pausedAt = undefined;
+    current.autoPaused = false;
+    current.recorder.resume();
+    updateIndicator("recording", current);
+    current.indicatorTimer = setInterval(() => updateIndicator("recording", current), 1000);
+    current.controlsTimer = setInterval(() => renderControls(current), 1000);
+    armAutoStop(current);
+    lastStatus = "Đang ghi video.";
+    renderControls(current);
+    return true;
+  }
+
+  function pauseForPlayback(current) {
+    if (current.finalizing) return;
+    current.autoPaused = true;
+    if (pauseRecording(current) || current.recorder.state === "paused") {
+      lastStatus = "Live đang gián đoạn; bản ghi đã tạm dừng. Nhấn tiếp tục khi live phát lại.";
+    }
+  }
+
   function toggleRecording(current) {
     if (current.recorder.state === "recording") {
-      current.recorder.pause();
-      current.pausedAt = Date.now();
-      clearInterval(current.indicatorTimer);
-      clearInterval(current.controlsTimer);
-      clearTimeout(current.autoStopTimer);
-      updateIndicator("paused", current);
+      pauseRecording(current);
       lastStatus = "Đã tạm dừng.";
-    } else if (current.recorder.state === "paused") {
-      const pausedFor = Date.now() - current.pausedAt;
-      current.totalPausedMs += pausedFor;
-      if (current.stopAt) current.stopAt += pausedFor;
-      current.pausedAt = undefined;
-      current.recorder.resume();
-      updateIndicator("recording", current);
-      current.indicatorTimer = setInterval(() => updateIndicator("recording", current), 1000);
-      current.controlsTimer = setInterval(() => renderControls(current), 1000);
-      armAutoStop(current);
-      lastStatus = "Đang ghi video.";
+    } else if (resumeRecording(current)) {
+      return;
     }
     renderControls(current);
+  }
+
+  function removePlaybackListeners(current) {
+    if (!current.video || !current.playbackHandlers) return;
+    for (const [event, handler] of Object.entries(current.playbackHandlers)) {
+      current.video.removeEventListener(event, handler);
+    }
   }
 
   function findVideo() {
@@ -170,7 +200,8 @@
       if (current.transferError) throw current.transferError;
       const result = await chrome.runtime.sendMessage({
         type: "recording:finish",
-        sessionId: current.sessionId
+        sessionId: current.sessionId,
+        durationMs: elapsedSeconds(current) * 1000
       });
       if (!result?.ok) throw new Error(result?.error || "Không thể hoàn tất tệp video.");
       const reason = current.recorderError?.message || (current.unexpectedStop ? "Trình ghi tự kết thúc." : "");
@@ -179,6 +210,7 @@
       await chrome.runtime.sendMessage({ type: "recording:cancel", sessionId: current.sessionId }).catch(() => {});
       lastStatus = `Lưu thất bại: ${error.message}`;
     } finally {
+      removePlaybackListeners(current);
       window.removeEventListener("resize", current.controls?.resizeHandler);
       current.controls?.host.remove();
       if (recording === current) recording = undefined;
@@ -262,6 +294,18 @@
 
       current = { recorder, sessionId, filename, startedAt: Date.now(), sendQueue: Promise.resolve() };
       current.totalPausedMs = 0;
+      current.video = video;
+      current.playbackHandlers = {
+        waiting: () => pauseForPlayback(current),
+        pause: () => pauseForPlayback(current),
+        playing: () => {
+          if (!current.autoPaused || current.recorder.state !== "paused") return;
+          lastStatus = "Live đã phát lại. Nhấn tiếp tục ghi để quay tiếp.";
+        }
+      };
+      for (const [event, handler] of Object.entries(current.playbackHandlers)) {
+        video.addEventListener(event, handler);
+      }
       if (durationMs) current.stopAt = current.startedAt + durationMs;
       recorder.addEventListener("dataavailable", event => {
         if (!event.data.size) return;
@@ -298,6 +342,7 @@
       if (current) {
         clearInterval(current.indicatorTimer);
         clearInterval(current.controlsTimer);
+        removePlaybackListeners(current);
         window.removeEventListener("resize", current.controls?.resizeHandler);
         current.controls?.host.remove();
         if (recording === current) recording = undefined;
@@ -328,7 +373,12 @@
         stopRecording(recording, "Đang lưu video.");
         sendResponse({ ok: true });
       }
+    } else if (message?.type === "capture:resume") {
+      if (!recording || !resumeRecording(recording)) {
+        sendResponse({ ok: false, error: "Bản ghi hiện không tạm dừng." });
+      } else {
+        sendResponse({ ok: true, startedAt: recording.startedAt, stopAt: recording.stopAt });
+      }
     }
   });
 })();
-

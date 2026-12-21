@@ -30,7 +30,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!session) throw new Error("Không tìm thấy phiên ghi.");
       if (!session.parts.length) throw new Error("Không thu được dữ liệu video.");
 
-      const blob = new Blob(session.parts, { type: session.mimeType });
+      let blob = new Blob(session.parts, { type: session.mimeType });
+      if (session.mimeType.includes("mp4")) blob = await fixMp4Duration(blob, Number(message.durationMs));
       const url = URL.createObjectURL(blob);
       const result = await chrome.runtime.sendMessage({
         type: "download",
