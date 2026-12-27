@@ -14,7 +14,9 @@ let frames = [];
 let pendingFrameOrigins = [];
 let isRecording = false;
 let isPaused = false;
+let isTabCapture = false;
 let isFinalizing = false;
+let tabSessionId;
 let popupTimer;
 
 function withTimeout(promise, milliseconds, message) {
@@ -36,9 +38,11 @@ function showRecordingTime(startedAt, stopAt) {
     const hours = String(Math.floor(total / 3600)).padStart(2, "0");
     const minutes = String(Math.floor(total / 60) % 60).padStart(2, "0");
     const seconds = String(total % 60).padStart(2, "0");
-    status.textContent = stopAt
-      ? `Tự lưu sau ${hours}:${minutes}:${seconds}`
-      : `Đang ghi video • ${hours}:${minutes}:${seconds}`;
+    status.textContent = isTabCapture
+      ? `Đang ghi toàn bộ thẻ • ${hours}:${minutes}:${seconds}`
+      : stopAt
+        ? `Tự lưu sau ${hours}:${minutes}:${seconds}`
+        : `Đang ghi video • ${hours}:${minutes}:${seconds}`;
   };
   update();
   popupTimer = setInterval(update, 1000);
@@ -126,11 +130,16 @@ async function inspect() {
         return null;
       }
     })), 1500, "Không lấy được trạng thái bản ghi.");
-    const active = statuses.find(item => item?.recording || item?.paused || item?.finalizing);
+    const tabCapture = await chrome.runtime.sendMessage({ type: "recording:tab-status" }).catch(() => null);
+    const active = tabCapture?.tabId === tabId && (tabCapture.recording || tabCapture.paused || tabCapture.finalizing)
+      ? tabCapture
+      : statuses.find(item => item?.recording || item?.paused || item?.finalizing);
     if (active) {
       activeFrameId = active.frameId;
       isRecording = active.recording || active.paused;
       isPaused = Boolean(active.paused);
+      isTabCapture = Boolean(active.tabCapture);
+      tabSessionId = active.sessionId;
       isFinalizing = active.finalizing;
       if (isRecording && active.startedAt) showRecordingTime(active.startedAt, active.stopAt);
       else {
@@ -155,12 +164,16 @@ async function inspect() {
 
     isRecording = false;
     isPaused = false;
+    isTabCapture = false;
     isFinalizing = false;
+    tabSessionId = undefined;
     resumeButton.hidden = true;
     stopPopupTimer();
     activeFrameId = undefined;
     const recent = statuses.find(item => item?.message && item.message !== "Sẵn sàng.");
-    status.textContent = recent?.message || "Sẵn sàng. Bấm bắt đầu để tìm video trong thẻ này.";
+    status.textContent = tabCapture?.message && tabCapture.message !== "Sẵn sàng."
+      ? tabCapture.message
+      : recent?.message || "Sẵn sàng. Bấm bắt đầu để tìm video trong thẻ này.";
     button.textContent = "Bắt đầu ghi";
   } catch (error) {
     status.textContent = error.message || "Không thể truy cập thẻ này.";
@@ -173,13 +186,19 @@ button.addEventListener("click", async () => {
   button.disabled = true;
   try {
     if (isRecording) {
-      const result = await chrome.tabs.sendMessage(tabId, { type: "capture:stop" }, { frameId: activeFrameId });
+      const result = isTabCapture
+        ? await chrome.runtime.sendMessage({ type: "recording:tab-stop" })
+        : await chrome.tabs.sendMessage(tabId, { type: "capture:stop" }, { frameId: activeFrameId });
       if (!result?.ok) throw new Error(result?.error || "Could not stop the recording.");
+      if (isTabCapture && tabSessionId) {
+        await chrome.tabs.sendMessage(tabId, { type: "capture:tab-unwatch", sessionId: tabSessionId }, { frameId: activeFrameId }).catch(() => {});
+      }
       stopPopupTimer();
       isFinalizing = true;
       resumeButton.hidden = true;
       status.textContent = "Đang lưu video…";
       button.textContent = "Đang lưu…";
+      setTimeout(inspect, 1000);
     } else {
       if (pendingFrameOrigins.length) {
         const origins = pendingFrameOrigins;
@@ -216,12 +235,33 @@ button.addEventListener("click", async () => {
         durationMs: Number(durationMinutes) * 60_000,
         folder: saveFolder
       }, { frameId: best.frameId });
-      if (!result?.ok) throw new Error(result?.error || "Could not start recording.");
       activeFrameId = best.frameId;
+      let started = result;
+      if (!result?.ok && result.tabCaptureFallback) {
+        started = await chrome.runtime.sendMessage({
+          type: "capture:tab-start",
+          tabId,
+          frameId: best.frameId,
+          durationMs: Number(durationMinutes) * 60_000,
+          folder: saveFolder,
+          title: tabTitle
+        });
+        if (!started?.ok) throw new Error(started?.error || "Không thể ghi toàn bộ thẻ này.");
+        isTabCapture = true;
+        tabSessionId = started.sessionId;
+        await chrome.tabs.sendMessage(tabId, {
+          type: "capture:tab-watch",
+          sessionId: started.sessionId
+        }, { frameId: best.frameId }).catch(() => {});
+      } else if (!result?.ok) {
+        throw new Error(result?.error || "Could not start recording.");
+      } else {
+        isTabCapture = false;
+      }
       isRecording = true;
       isPaused = false;
       resumeButton.hidden = true;
-      showRecordingTime(result.startedAt || Date.now(), result.stopAt);
+      showRecordingTime(started.startedAt || Date.now(), started.stopAt);
       button.textContent = "Dừng ghi";
     }
   } catch (error) {
@@ -235,7 +275,9 @@ button.addEventListener("click", async () => {
 resumeButton.addEventListener("click", async () => {
   resumeButton.disabled = true;
   try {
-    const result = await chrome.tabs.sendMessage(tabId, { type: "capture:resume" }, { frameId: activeFrameId });
+    const result = isTabCapture
+      ? await chrome.runtime.sendMessage({ type: "recording:tab-resume" })
+      : await chrome.tabs.sendMessage(tabId, { type: "capture:resume" }, { frameId: activeFrameId });
     if (!result?.ok) throw new Error(result?.error || "Không thể tiếp tục ghi.");
     isPaused = false;
     resumeButton.hidden = true;

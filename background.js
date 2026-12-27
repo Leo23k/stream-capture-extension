@@ -11,8 +11,8 @@ async function ensureOffscreen() {
   if (!creatingOffscreen) {
     creatingOffscreen = chrome.offscreen.createDocument({
       url: "offscreen.html",
-      reasons: ["BLOBS"],
-      justification: "Assemble recorded video chunks into a downloadable file."
+      reasons: ["BLOBS", "USER_MEDIA"],
+      justification: "Record the active tab and assemble the video for download."
     }).finally(() => {
       creatingOffscreen = undefined;
     });
@@ -44,7 +44,7 @@ function normalizeFolder(value) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "capture:indicator") {
-    const tabId = sender.tab?.id;
+    const tabId = sender.tab?.id ?? message.tabId;
     if (tabId === undefined) return;
 
     if (message.state === "recording" && Number.isFinite(message.startedAt)) {
@@ -76,6 +76,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       () => sendResponse({ ok: true }),
       error => sendResponse({ ok: false, error: error.message })
     );
+    return true;
+  }
+
+  if (message?.type === "capture:tab-start") {
+    if (!sender.url?.startsWith(chrome.runtime.getURL("")) || !Number.isInteger(message.tabId)) {
+      sendResponse({ ok: false, error: "Yêu cầu ghi thẻ không hợp lệ." });
+      return;
+    }
+
+    (async () => {
+      await ensureOffscreen();
+      const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: message.tabId });
+      return chrome.runtime.sendMessage({
+        type: "recording:tab-start",
+        streamId,
+        tabId: message.tabId,
+        frameId: message.frameId,
+        durationMs: message.durationMs,
+        folder: message.folder,
+        title: message.title
+      });
+    })().then(sendResponse, error => sendResponse({ ok: false, error: error.message }));
     return true;
   }
 

@@ -4,6 +4,7 @@
 
   let recording;
   let lastStatus = "Sẵn sàng.";
+  const tabPlaybackWatchers = new Map();
 
   function updateIndicator(state, current = recording) {
     chrome.runtime.sendMessage({
@@ -162,6 +163,34 @@
       })[0];
   }
 
+  function watchTabPlayback(sessionId) {
+    if (tabPlaybackWatchers.has(sessionId)) return true;
+    const video = findVideo();
+    if (!video) return false;
+    const notify = state => chrome.runtime.sendMessage({
+      type: "capture:tab-playback",
+      sessionId,
+      state
+    }).catch(() => {});
+    const handlers = {
+      waiting: () => notify("waiting"),
+      pause: () => notify("pause"),
+      playing: () => notify("playing")
+    };
+    for (const [event, handler] of Object.entries(handlers)) video.addEventListener(event, handler);
+    tabPlaybackWatchers.set(sessionId, { video, handlers });
+    return true;
+  }
+
+  function unwatchTabPlayback(sessionId) {
+    const watcher = tabPlaybackWatchers.get(sessionId);
+    if (!watcher) return;
+    for (const [event, handler] of Object.entries(watcher.handlers)) {
+      watcher.video.removeEventListener(event, handler);
+    }
+    tabPlaybackWatchers.delete(sessionId);
+  }
+
   function replyError(error) {
     lastStatus = error.message || String(error);
     return { ok: false, error: lastStatus };
@@ -246,7 +275,15 @@
     let stream;
     let current;
     try {
-      stream = capture.call(video);
+      try {
+        stream = capture.call(video);
+      } catch (error) {
+        const result = replyError(error);
+        if (error.name === "SecurityError" || /cross-origin/i.test(error.message || "")) {
+          result.tabCaptureFallback = true;
+        }
+        return result;
+      }
       const sessionId = crypto.randomUUID();
       const videoBitsPerSecond = Math.min(40_000_000, Math.max(4_000_000, video.videoWidth * video.videoHeight * 5));
       const mimeTypes = [
@@ -379,6 +416,11 @@
       } else {
         sendResponse({ ok: true, startedAt: recording.startedAt, stopAt: recording.stopAt });
       }
+    } else if (message?.type === "capture:tab-watch") {
+      sendResponse({ ok: watchTabPlayback(message.sessionId) });
+    } else if (message?.type === "capture:tab-unwatch") {
+      unwatchTabPlayback(message.sessionId);
+      sendResponse({ ok: true });
     }
   });
 })();
